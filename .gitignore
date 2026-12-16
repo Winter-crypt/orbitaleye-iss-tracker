@@ -3,3 +3,9 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Local settings and credentials
+/src/secrets.h
+.env
+.env.*
+!.env.example

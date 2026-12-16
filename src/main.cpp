@@ -1,13 +1,10 @@
 #include <WiFi.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
+#include "telemetry.h"
+#include "secrets.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <pgmspace.h>
-
-const char *ssid = "YOUR_WIFI";
-const char *password = "YOUR_PASSWORD";
 
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
@@ -420,45 +417,24 @@ void showScreenName()
 
 void fetchISS()
 {
-  if (WiFi.status() != WL_CONNECTED)
-    return;
-  HTTPClient http;
-  http.setTimeout(3000);
-  http.begin("http://api.open-notify.org/iss-now.json");
-  if (http.GET() == 200)
-  {
-    JsonDocument doc;
-    deserializeJson(doc, http.getString());
-    g_lat = doc["iss_position"]["latitude"].as<float>();
-    g_lon = doc["iss_position"]["longitude"].as<float>();
-    g_hasData = true;
-    Serial.printf("ISS lat=%.2f lon=%.2f [%s]\n", g_lat, g_lon, getLocationName(g_lat, g_lon));
-  }
-  http.end();
+  telemetry::Position fix;
+  if (!telemetry::position(fix)) return;
+  g_lat = fix.lat;
+  g_lon = fix.lon;
+  g_hasData = true;
 }
 
 void fetchAstros()
 {
-  if (WiFi.status() != WL_CONNECTED)
-    return;
-  HTTPClient http;
-  http.setTimeout(3000);
-  http.begin("http://api.open-notify.org/astros.json");
-  if (http.GET() == 200)
-  {
-    JsonDocument doc;
-    deserializeJson(doc, http.getString());
-    g_astroCount = doc["number"].as<int>();
-    g_astros = "";
-    JsonArray people = doc["people"].as<JsonArray>();
-    for (JsonObject p : people)
-    {
-      if (g_astros.length() > 0)
-        g_astros += "  |  ";
-      g_astros += p["name"].as<String>();
-    }
+  String names[10];
+  int count = telemetry::crew(names);
+  if (!count) return;
+  g_astroCount = count;
+  g_astros = names[0];
+  for (int i = 1; i < count; ++i) {
+    g_astros += "  |  ";
+    g_astros += names[i];
   }
-  http.end();
 }
 
 void setup()
@@ -483,7 +459,7 @@ void setup()
   display.setCursor(8, 50);
   display.print("OrbitalEye  2025");
   display.display();
-  WiFi.begin(ssid, password);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   int t = 0;
   while (WiFi.status() != WL_CONNECTED && t < 40)
   {

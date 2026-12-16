@@ -1,85 +1,34 @@
-<p align="center">
-  <img src="assets/banner.png" width="100%">
-</p>
+# OrbitalEye · ISS tracker for ESP32 OLED
 
+![OrbitalEye](assets/banner.png)
 
-<p align="center">
+Follow the ISS on a rotating globe, view its coordinates and see who's aboard. This branch supports the original ESP32 DevKit with an SSD1306 OLED. For the touchscreen version, see [main](https://github.com/Winter-crypt/orbitaleye-iss-tracker).
 
-<img src="https://img.shields.io/badge/ESP32-Project-blue">
-<img src="https://img.shields.io/badge/PlatformIO-ready-orange">
-<img src="https://img.shields.io/badge/status-active-success">
-<img src="https://img.shields.io/badge/license-MIT-green">
+## Hardware and controls
 
-</p>
-# 🛰️ OrbitalEye — ISS Tracker (ESP32)
+Connect a 128 × 64 SSD1306 display at I²C address `0x3C` with SDA on GPIO 21 and SCL on GPIO 19. Send `n` or `b` in the serial monitor to move between screens.
 
-Real-time ISS tracker built with ESP32 and OLED display.  
-OrbitalEye renders a rotating globe, tracks the International Space Station live and displays orbital and crew data. 
+## Build and flash
 
+1. Install [PlatformIO](https://platformio.org/install) and open this branch as a project.
+2. Copy `src/secrets.example.h` to `src/secrets.h`. Set the Wi-Fi network and password in the local copy.
+3. Connect the ESP32 via USB and run the following commands from the project directory.
 
-## ✨ Features
+```sh
+pio run
+pio run --target upload
+pio device monitor --baud 115200
+```
 
-- Real-time ISS position
-- Software rendered rotating globe on OLED
-- Orbital data display
-- Automatic location detection (country / ocean)
-- Astronauts currently aboard ISS
-- Multi-screen UI
-- Live API integration
+Keep `src/secrets.h` and compiled binaries private. Firmware contains the Wi-Fi credentials. Before sharing changes, run `git check-ignore src/secrets.h` and review `git diff --cached`.
 
-<p align="center">
-  <img src="assets/ISS.gif" width="700">
-</p>
+## Data and privacy
 
-## 🧰 Hardware
+- [Where the ISS at?](https://docs.wheretheiss.at/w/developer) provides the ISS position and timestamp for satellite 25544.
+- [People in Space](https://github.com/corquaid/international-space-station-APIs) supplies crew names. The display selects people aboard the ISS, up to ten entries.
+- The ESP32 synchronizes its clock with SNTP before checking HTTPS certificates against the ESP-IDF trust bundle. If telemetry is missing, check Wi-Fi, access to the time servers and the firmware's CA bundle. Redirects and invalid certificates are rejected.
+- The device contacts external services, which can see its public IP. The requests contain no Wi-Fi credentials or observer coordinates. No API key is required.
 
-- ESP32 (DevKit / WROOM)
-- SSD1306 OLED 128x64 (I2C)
+## License
 
----
-
-## 🧠 Tech Stack
-
-- PlatformIO
-- Arduino framework
-- WiFi networking
-- HTTP APIs
-- ArduinoJson
-- Custom globe renderer
-
----
-
-## 📡 APIs
-
-- http://api.open-notify.org/iss-now.json
-- http://api.open-notify.org/astros.json
-
----
-
-## ⚙️ Getting Started
-
-1. Clone the repository
-2. Open with PlatformIO
-3. Add WiFi credentials
-4. Upload to ESP32
-
-## 🚀 Version
-
-OrbitalEye v1 — Initial release  
-Software globe renderer + live ISS tracking
-
-## 🗺️ Roadmap
-
-- Buttons navigation
-- UI animations
-- Multi-satellite tracking
-- Offline orbit prediction
-- CYD version
-- Color display version
-- Space weather data
-
----
-
-## 📜 License.
-
-MIT
+[MIT](LICENSE)
