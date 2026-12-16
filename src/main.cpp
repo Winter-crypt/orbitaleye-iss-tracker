@@ -15,8 +15,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
+#include "telemetry.h"
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
 #include <SPI.h>
@@ -25,7 +24,7 @@
 #include "config.h"
 #include "globe_data.h"
 #include "globe_renderer.h"
-#include "calibration.h"
+#include "Calibration.h"
 #include "ui.h"
 
 // -------------------------------------------------------------
@@ -94,18 +93,6 @@ static volatile bool g_splashDone = false;  // blocca loop() durante splash
 
 // Stale: se > 30s dall'ultimo fetch → mostra indicatore
 static volatile bool g_issStale = false;
-
-static void loadFallbackCrew() {
-    crewData.names[0] = "Oleg Kononenko";
-    crewData.names[1] = "Nikolai Chub";
-    crewData.names[2] = "Tracy Dyson";
-    crewData.names[3] = "Butch Wilmore";
-    crewData.names[4] = "Sunita Williams";
-    crewData.names[5] = "Mike Barratt";
-    crewData.names[6] = "Matthew Dominick";
-    crewData.count    = 7;
-    crewData.valid    = true;
-}
 
 // -------------------------------------------------------------
 //  Tab navigation — 6 tab, 53px ciascuna (320/6 ≈ 53)
@@ -265,12 +252,10 @@ void updateOrbitCounter();
 //  FETCH TASK — Core 0
 // =============================================================
 void fetchTask(void* pvParameters) {
-    const TickType_t ISS_INTERVAL  = pdMS_TO_TICKS(5000);
-    const TickType_t CREW_INTERVAL = pdMS_TO_TICKS(30000);
-    const TickType_t PASS_INTERVAL = pdMS_TO_TICKS(900000UL);  // 15 minuti
-    const TickType_t WIFI_CHECK    = pdMS_TO_TICKS(15000);     // 15 secondi
-
-    TickType_t lastCrewTick  = 0;
+    const TickType_t ISS_INTERVAL = pdMS_TO_TICKS(ISS_UPDATE_MS);
+    const TickType_t CREW_INTERVAL = pdMS_TO_TICKS(CREW_UPDATE_MS);
+    const TickType_t PASS_INTERVAL = pdMS_TO_TICKS(PASS_UPDATE_MS);
+    TickType_t lastCrewTick = 0;
     TickType_t lastPassCalc  = 0;
     TickType_t lastWifiCheck = 0;
 
@@ -293,7 +278,7 @@ void fetchTask(void* pvParameters) {
                     ok = (WiFi.status() == WL_CONNECTED);
                 }
                 if (ok) {
-                    Serial.printf("[WiFi] OK: %s\n", WiFi.localIP().toString().c_str());
+                    Serial.println("[WiFi] connesso");
                     wifiBackoffMs = 15000;  // reset backoff
                 } else {
                     wifiBackoffMs = min(wifiBackoffMs * 2U, (uint32_t)300000U);  // max 5min
@@ -305,32 +290,17 @@ void fetchTask(void* pvParameters) {
             }
         }
 
-        // ── ISS position ogni 5s ──────────────────────────────
-        if (WiFi.status() == WL_CONNECTED) {
-            HTTPClient http;
-            http.begin("http://api.open-notify.org/iss-now.json");
-            http.setTimeout(4000);
-            int code = http.GET();
-            if (code == 200) {
-                JsonDocument doc;
-                String body = http.getString();
-                if (deserializeJson(doc, body) == DeserializationError::Ok) {
-                    float    lat = doc["iss_position"]["latitude"].as<float>();
-                    float    lon = doc["iss_position"]["longitude"].as<float>();
-                    uint32_t ts  = doc["timestamp"].as<uint32_t>();
-                    syncTime(ts);
-                    if (xSemaphoreTake(g_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-                        issData.lat     = lat;
-                        issData.lon     = lon;
-                        issData.timestamp = ts;
-                        issData.fetchMs   = millis();
-                        issData.valid     = true;
-                        g_issStale        = false;
-                        xSemaphoreGive(g_dataMutex);
-                    }
-                }
+        telemetry::Position fix;
+        if (telemetry::position(fix)) {
+            syncTime(fix.timestamp);
+            if (xSemaphoreTake(g_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+                issData.lat = fix.lat;
+                issData.lon = fix.lon;
+                issData.timestamp = fix.timestamp;
+                issData.fetchMs = millis();
+                issData.valid = true;
+                xSemaphoreGive(g_dataMutex);
             }
-            http.end();
         }
 
         // Aggiorna flag stale (>30s senza fetch riuscito)
@@ -339,31 +309,15 @@ void fetchTask(void* pvParameters) {
             xSemaphoreGive(g_dataMutex);
         }
 
-        // ── Crew ogni 30s (NON filtrare per craft) ───────────
-        if ((now - lastCrewTick) >= CREW_INTERVAL) {
+        if (now - lastCrewTick >= CREW_INTERVAL) {
             lastCrewTick = now;
-            if (WiFi.status() == WL_CONNECTED) {
-                HTTPClient http2;
-                http2.begin("http://api.open-notify.org/astros.json");
-                http2.setTimeout(6000);
-                if (http2.GET() == 200) {
-                    JsonDocument doc2;
-                    if (deserializeJson(doc2, http2.getString()) ==
-                        DeserializationError::Ok) {
-                        int nc = 0; String nn[10];
-                        // Non filtrare per craft: include Shenzhou, Axiom ecc.
-                        for (JsonObject p : doc2["people"].as<JsonArray>())
-                            if (nc < 10) nn[nc++] = p["name"].as<String>();
-                        if (nc > 0 &&
-                            xSemaphoreTake(g_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-                            crewData.count = nc;
-                            for (int i = 0; i < nc; i++) crewData.names[i] = nn[i];
-                            crewData.valid = true;
-                            xSemaphoreGive(g_dataMutex);
-                        }
-                    }
-                }
-                http2.end();
+            String names[10];
+            int count = telemetry::crew(names);
+            if (count && xSemaphoreTake(g_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+                for (int i = 0; i < count; ++i) crewData.names[i] = names[i];
+                crewData.count = count;
+                crewData.valid = true;
+                xSemaphoreGive(g_dataMutex);
             }
         }
 
@@ -374,7 +328,6 @@ void fetchTask(void* pvParameters) {
 
         if (doPass) {
             g_fetchPassRequested = false;
-            lastPassCalc = now;
 
             float issLat, issLon; uint32_t issTs; bool issValid;
             if (xSemaphoreTake(g_dataMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
@@ -388,6 +341,7 @@ void fetchTask(void* pvParameters) {
             }
 
             if (issValid && issTs > 0) {
+                lastPassCalc = now;
                 PassEntry entries[PASS_MAX]; int cnt = 0;
                 calculatePasses(issLat, issLon, issTs, entries, cnt);
                 if (cnt > 0) ui_passSetData(entries, cnt);
@@ -440,7 +394,6 @@ void setup() {
     }
 
     connectWiFi();
-    loadFallbackCrew();
 
     g_dataMutex = xSemaphoreCreateMutex();
     xTaskCreatePinnedToCore(fetchTask, "fetch", 10240, nullptr, 1, nullptr, 0);
@@ -538,7 +491,7 @@ void loop() {
 //  WiFi — connessione iniziale al boot
 // =============================================================
 void connectWiFi() {
-    Serial.printf("[WiFi] connessione a %s...\n", WIFI_SSID);
+    Serial.println("[WiFi] connessione...");
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
     tft.setTextFont(1);
@@ -554,7 +507,7 @@ void connectWiFi() {
     }
 
     if (WiFi.status() == WL_CONNECTED) {
-        Serial.printf("[WiFi] IP: %s\n", WiFi.localIP().toString().c_str());
+        Serial.println("[WiFi] connesso");
         tft.setTextColor(TFT_GREEN, TFT_BLACK);
         tft.setCursor(10, 210);
         tft.print("WiFi OK        ");

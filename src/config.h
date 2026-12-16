@@ -8,14 +8,8 @@
 //  Touch:    XPT2046 su HSPI separato
 // =============================================================
 
-// ── WiFi ──────────────────────────────────────────────────────
-#define WIFI_SSID       "YOUR_SSID"
-#define WIFI_PASSWORD   "YOUR_PASSWORD"
-
-// ── Posizione utente (per calcolo passaggi ISS locale) ────────
-#define USER_LAT        41.9f    // latitudine  (es. Roma)
-#define USER_LON        12.5f    // longitudine (es. Roma)
-#define USER_ALT        0        // altitudine in metri
+// Wi-Fi e coordinate private. Copiare secrets.example.h in secrets.h.
+#include "secrets.h"
 
 // ── Pin Touch XPT2046 (HSPI dedicato — CRITICO per CYD) ──────
 #define TOUCH_CLK       25
