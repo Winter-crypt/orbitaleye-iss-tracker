@@ -1,8 +1,12 @@
 # OrbitalEye · ISS tracker for ESP32 CYD
 
+![OrbitalEye running on ESP32 CYD](docs/orbitaleye-demo.jpeg)
+
 Track the International Space Station on a 320 × 240 touchscreen. Follow its ground track on a world map, check the crew aboard the station and estimate when the ISS will pass near your location.
 
-[Map on the CYD](docs/orbitaleye-demo.jpeg) · [Telemetry on the CYD](docs/orbitaleye-demo2.jpeg)
+## 📷 Demo
+
+![OrbitalEye demo](docs/orbitaleye-demo2.jpeg)
 
 ## Hardware
 
