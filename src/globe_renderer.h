@@ -3,7 +3,7 @@
 #include <pgmspace.h>
 #include "config.h"
 #include "globe_data.h"
-#include "worldmap.h"
+#include "Worldmap.h"
 
 // =============================================================
 //  OrbitalEye CYD — globe_renderer.h
